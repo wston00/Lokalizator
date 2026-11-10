@@ -1,0 +1,508 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<meta name="theme-color" content="#0b6e8f">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Lokalizator">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<title>Lokalizator detali</title>
+<style>
+/* Układ: pasek u góry, zdjęcie na całą szerokość, panel kroku u dołu. Jeden ekran, bez przewijania strony. */
+:root{
+  --bg:#eef1f4; --panel:#ffffff; --ink:#17202a; --muted:#5b6876; --line:#d3dae1;
+  --accent:#0b6e8f; --accent-ink:#ffffff; --warn:#a8500a; --ok:#1c7a3c; --stage:#1d242b;
+  --font-body:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+  --font-num:ui-monospace,"SF Mono","Roboto Mono",Consolas,monospace;
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){
+    --bg:#12171c; --panel:#1a2128; --ink:#e6ebf0; --muted:#93a1af; --line:#2c3640;
+    --accent:#4fb3d4; --accent-ink:#06222c; --warn:#f0a54a; --ok:#5ccf86; --stage:#0b0f13; color-scheme:dark;
+  }
+}
+:root[data-theme="dark"]{
+  --bg:#12171c; --panel:#1a2128; --ink:#e6ebf0; --muted:#93a1af; --line:#2c3640;
+  --accent:#4fb3d4; --accent-ink:#06222c; --warn:#f0a54a; --ok:#5ccf86; --stage:#0b0f13; color-scheme:dark;
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{height:100%;margin:0;overflow:hidden}
+body{background:var(--bg);color:var(--ink);font:15px/1.4 var(--font-body);display:flex;flex-direction:column;
+  padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+header{display:flex;align-items:center;gap:10px;padding:8px 12px;background:var(--panel);border-bottom:1px solid var(--line)}
+header h1{font-size:16px;font-weight:600;margin:0;flex:1}
+header .ver{font:12px var(--font-num);color:var(--muted)}
+#stage{flex:1;position:relative;background:var(--stage);min-height:0;overflow:hidden}
+canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none}
+#empty{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:#93a1af;text-align:center;padding:24px;font-size:14px}
+#panel{background:var(--panel);border-top:1px solid var(--line);padding:10px 12px 12px;display:flex;flex-direction:column;gap:10px;max-height:48%;overflow-y:auto}
+#status{font-weight:600;font-size:15px}
+.hint{color:var(--muted);font-size:13px;margin:0}
+.warn{color:var(--warn);font-size:13px;border-left:3px solid var(--warn);padding-left:8px;margin:0}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.row>.grow{flex:1 1 0}
+button,.btn{font:600 15px var(--font-body);color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:11px 14px;cursor:pointer;text-align:center;min-height:46px}
+button.primary,.btn.primary{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
+button:disabled{opacity:.4}
+button.icon{min-height:38px;padding:6px 10px;font-size:18px;line-height:1}
+button:focus-visible,.btn:focus-within,input:focus-visible,select:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+.btn{position:relative;display:inline-flex;align-items:center;justify-content:center}
+.btn input{position:absolute;opacity:0;width:1px;height:1px;pointer-events:none}
+label.f{display:flex;flex-direction:column;gap:3px;font-size:13px;color:var(--muted)}
+input[type=text],select{font:16px var(--font-num);color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:8px 10px;width:100%;min-width:0}
+select{font-family:var(--font-body)}
+.chips{display:flex;gap:6px;flex-wrap:wrap}
+.chip{min-height:34px;padding:4px 12px;font:600 14px var(--font-num);border-radius:17px}
+.res{display:flex;flex-direction:column;gap:6px}
+.card{display:grid;grid-template-columns:auto 1fr 1fr auto;gap:4px 12px;align-items:center;border:1px solid var(--line);border-left:4px solid var(--ok);border-radius:8px;padding:8px 10px}
+.card .n{font:700 16px var(--font-num)}
+.card .v{font:700 22px var(--font-num);font-variant-numeric:tabular-nums;white-space:nowrap}
+.card .v small{font:600 12px var(--font-body);color:var(--muted);margin-right:4px}
+.card .meta{grid-column:2/4;font:12px var(--font-num);color:var(--muted)}
+.card button{grid-row:1/3;grid-column:4;min-height:38px;padding:6px 10px}
+/* ustawienia */
+#settings{position:fixed;inset:0;background:var(--bg);z-index:10;display:none;flex-direction:column}
+#settings.open{display:flex}
+#settings .body{flex:1;overflow-y:auto;padding:14px 14px calc(14px + env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:16px}
+#settings h2{font-size:13px;font-weight:600;letter-spacing:.05em;text-transform:uppercase;color:var(--muted);margin:0 0 6px}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+</style>
+</head>
+<body>
+<header>
+  <h1>Lokalizator detali</h1>
+  <span class="ver" id="ver"></span>
+  <button class="icon" id="openSet" aria-label="Ustawienia">⚙</button>
+</header>
+
+<div id="stage">
+  <canvas id="cv"></canvas>
+  <div id="empty">Zrób zdjęcie stołu z góry, telefon poziomo, stół w środku kadru, zoom 1×.</div>
+</div>
+
+<div id="panel">
+  <div id="status"></div>
+  <div id="warns"></div>
+
+  <div id="pPhoto" class="row">
+    <label class="btn primary grow">Zrób zdjęcie<input type="file" id="cam" accept="image/*" capture="environment"></label>
+    <label class="btn grow">Z galerii<input type="file" id="gal" accept="image/*"></label>
+  </div>
+
+  <div id="pCorners" class="row">
+    <button id="cUndo" class="grow">Cofnij</button>
+    <button id="cReset" class="grow">Od nowa</button>
+    <button id="cNext" class="primary grow">Dalej</button>
+  </div>
+
+  <div id="pDetails">
+    <div class="row" style="align-items:flex-end">
+      <label class="f grow">Wysokość detalu nad stołem [mm]<input type="text" inputmode="decimal" id="h"></label>
+      <button id="manual">Ręcznie</button>
+    </div>
+    <div class="chips" id="chips" style="margin-top:6px"></div>
+    <div class="row" id="candRow" style="margin-top:8px">
+      <button id="dCancel" class="grow">Odrzuć</button>
+      <button id="dOk" class="primary grow">Zatwierdź</button>
+    </div>
+  </div>
+
+  <div class="res" id="results"></div>
+
+  <div id="pEnd" class="row">
+    <button id="newPhoto" class="grow">Nowe zdjęcie</button>
+    <button id="editCorners" class="grow">Popraw narożniki</button>
+    <button id="copy" class="grow">Kopiuj</button>
+  </div>
+</div>
+
+<div id="settings" role="dialog" aria-labelledby="setTitle">
+  <header>
+    <h1 id="setTitle">Ustawienia</h1>
+    <button class="primary" id="closeSet">Gotowe</button>
+  </header>
+  <div class="body">
+    <section>
+      <h2>Stół magnetyczny</h2>
+      <div class="grid2">
+        <label class="f">Wymiar w osi X [mm]<input type="text" inputmode="decimal" id="W"></label>
+        <label class="f">Wymiar w osi Y [mm]<input type="text" inputmode="decimal" id="L"></label>
+        <label class="f">Środek stołu X (maszyna)<input type="text" inputmode="decimal" id="Xs"></label>
+        <label class="f">Środek stołu Y (maszyna)<input type="text" inputmode="decimal" id="Ys"></label>
+        <label class="f">Środek palety X (maszyna)<input type="text" inputmode="decimal" id="Xp"></label>
+        <label class="f">Środek palety Y (maszyna)<input type="text" inputmode="decimal" id="Yp"></label>
+      </div>
+      <p class="hint" id="offinfo" style="margin-top:6px"></p>
+    </section>
+    <section>
+      <h2>Kierunki osi na zdjęciu</h2>
+      <div class="grid2">
+        <label class="f">X+ maszyny<select id="sx"><option value="1">w prawo</option><option value="-1">w lewo</option></select></label>
+        <label class="f">Y+ maszyny<select id="sy"><option value="1">w górę zdjęcia</option><option value="-1">w dół zdjęcia</option></select></label>
+      </div>
+      <p class="hint" style="margin-top:6px">Zdjęcie zawsze z tej samej strony maszyny, telefon poziomo, oś X stołu wzdłuż dłuższego boku zdjęcia.</p>
+    </section>
+    <section>
+      <h2>Aparat</h2>
+      <label class="f">Ogniskowa, ekwiwalent 35 mm [mm]<input type="text" inputmode="decimal" id="f35"></label>
+      <p class="hint" id="finfo" style="margin-top:6px"></p>
+    </section>
+    <section>
+      <h2>Narożniki</h2>
+      <p class="hint" id="cinfo"></p>
+      <div class="row" style="margin-top:6px"><button id="forget">Zapomnij zapisane narożniki</button></div>
+    </section>
+    <p class="hint">Wersja <span id="ver2"></span>. Zdjęcia i obliczenia zostają w telefonie.</p>
+  </div>
+</div>
+
+<script>
+const APP_VERSION="1.0.0";
+
+function solveLinear(A,b){
+  const n=b.length, M=A.map((r,i)=>r.concat([b[i]]));
+  for(let c=0;c<n;c++){
+    let p=c; for(let r=c+1;r<n;r++) if(Math.abs(M[r][c])>Math.abs(M[p][c])) p=r;
+    if(Math.abs(M[p][c])<1e-12) return null;
+    [M[c],M[p]]=[M[p],M[c]];
+    for(let r=0;r<n;r++){ if(r===c) continue; const k=M[r][c]/M[c][c]; for(let j=c;j<=n;j++) M[r][j]-=k*M[c][j]; }
+  }
+  return M.map((r,i)=>r[n]/r[i]);
+}
+// Homografia: punkty płaszczyzny [X,Y] -> piksele [u,v]
+function homography(src,dst){
+  const A=[],b=[];
+  for(let i=0;i<4;i++){
+    const [X,Y]=src[i],[u,v]=dst[i];
+    A.push([X,Y,1,0,0,0,-u*X,-u*Y]); b.push(u);
+    A.push([0,0,0,X,Y,1,-v*X,-v*Y]); b.push(v);
+  }
+  const s=solveLinear(A,b); return s?s.concat([1]):null;
+}
+function applyH(h,x,y){ const w=h[6]*x+h[7]*y+h[8]; return [(h[0]*x+h[1]*y+h[2])/w,(h[3]*x+h[4]*y+h[5])/w]; }
+function invert3(m){
+  const [a,b,c,d,e,f,g,h,i]=m, A=e*i-f*h,B=-(d*i-f*g),C=d*h-e*g, det=a*A+b*B+c*C;
+  if(Math.abs(det)<1e-18) return null;
+  return [A/det,(c*h-b*i)/det,(b*f-c*e)/det,B/det,(a*i-c*g)/det,(c*d-a*f)/det,C/det,(b*g-a*h)/det,(a*e-b*d)/det];
+}
+const dot=(a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2], nrm=a=>Math.sqrt(dot(a,a));
+// Położenie aparatu w układzie stołu; piksele liczone od środka zdjęcia, f w pikselach
+function cameraPose(h,f){
+  const m1=[h[0]/f,h[3]/f,h[6]], m2=[h[1]/f,h[4]/f,h[7]], m3=[h[2]/f,h[5]/f,h[8]];
+  const lam=2/(nrm(m1)+nrm(m2));
+  const r1=m1.map(v=>v/nrm(m1));
+  const k=dot(m2,r1); let r2=m2.map((v,i)=>v-k*r1[i]); const n2=nrm(r2); r2=r2.map(v=>v/n2);
+  const r3=[r1[1]*r2[2]-r1[2]*r2[1], r1[2]*r2[0]-r1[0]*r2[2], r1[0]*r2[1]-r1[1]*r2[0]];
+  const t=m3.map(v=>v*lam);
+  const C=[-dot(r1,t),-dot(r2,t),-dot(r3,t)];
+  return {C, Hc:Math.abs(C[2]), mirrored:C[2]<0, tilt:Math.acos(Math.min(1,Math.abs(r3[2])))*180/Math.PI};
+}
+// Ogniskowa [px] wyznaczona z samej perspektywy prostokąta; null gdy zdjęcie zbyt prostopadłe
+function estimateF(h){
+  const a=h[0],b=h[1],d=h[3],e=h[4],g=h[6],k=h[7];
+  const den1=g*k, den2=g*g-k*k;
+  const f2=Math.abs(den1)>Math.abs(den2) ? -(a*b+d*e)/den1 : (b*b+e*e-a*a-d*d)/den2;
+  return (isFinite(f2)&&f2>0)?Math.sqrt(f2):null;
+}
+function fitCircle(pts){
+  let sx=0,sy=0; for(const p of pts){sx+=p[0];sy+=p[1];} const mx=sx/pts.length,my=sy/pts.length;
+  const A=[[0,0,0],[0,0,0],[0,0,0]], b=[0,0,0];
+  for(const p of pts){ const x=p[0]-mx,y=p[1]-my,z=x*x+y*y,row=[x,y,1];
+    for(let i=0;i<3;i++){ for(let j=0;j<3;j++) A[i][j]+=row[i]*row[j]; b[i]+=row[i]*z; } }
+  const s=solveLinear(A,b); if(!s) return null;
+  const cx=s[0]/2, cy=s[1]/2, r2=s[2]+cx*cx+cy*cy; if(!(r2>0)) return null;
+  return {x:cx+mx,y:cy+my,r:Math.sqrt(r2)};
+}
+// Punkt widziany na płaszczyźnie stołu -> rzeczywisty punkt na wysokości hh (i odwrotnie)
+function toHeight(p0,C,Hc,hh){ const s=1-hh/Hc; return [C[0]+(p0[0]-C[0])*s, C[1]+(p0[1]-C[1])*s]; }
+function fromHeight(p,C,Hc,hh){ const s=1-hh/Hc; return [C[0]+(p[0]-C[0])/s, C[1]+(p[1]-C[1])/s]; }
+
+
+const $=id=>document.getElementById(id);
+const store={get(k,d){try{const v=localStorage.getItem('lokm_'+k);return v===null?d:v;}catch(e){return d;}},set(k,v){try{localStorage.setItem('lokm_'+k,v);}catch(e){}}};
+const pnum=s=>{const v=parseFloat(String(s).replace(',','.'));return isFinite(v)?v:NaN;};
+const num=id=>pnum($(id).value);
+const fmt=(v,d=1)=>isFinite(v)?v.toFixed(d).replace('-','−'):'–';
+const CORNER_NAMES=['lewy dolny','prawy dolny','prawy górny','lewy górny'];
+const SETTINGS={W:'300',L:'150',Xs:'0',Ys:'0',Xp:'0',Yp:'0',f35:'26',sx:'1',sy:'1'};
+const MAXDIM=2048;
+
+const S={img:null,iw:0,ih:0,gray:null,state:'photo',corners:[],details:[],cand:null,manual:false,cur:[],view:{s:1,ox:0,oy:0},exifF:null,pointer:null,restored:false};
+let G={ok:false};
+
+$('ver').textContent='v'+APP_VERSION; $('ver2').textContent=APP_VERSION;
+for(const k in SETTINGS){ $(k).value=store.get(k,SETTINGS[k]); $(k).addEventListener(k==='sx'||k==='sy'?'change':'input',()=>{store.set(k,$(k).value);refresh();}); }
+$('h').value=store.get('h','30');
+$('h').addEventListener('input',()=>{store.set('h',$('h').value);refresh();});
+
+// ---------- obliczenia ----------
+function compute(){
+  G={ok:false};
+  const W=num('W'),L=num('L'),f35=num('f35');
+  if(!S.img||S.corners.length<4||!(W>0)||!(L>0)||!(f35>0)) return;
+  const cx=S.iw/2,cy=S.ih/2;
+  const plane=[[-W/2,-L/2],[W/2,-L/2],[W/2,L/2],[-W/2,L/2]];
+  const Hm=homography(plane,S.corners.map(c=>[c.u-cx,c.v-cy])); if(!Hm) return;
+  const Hinv=invert3(Hm); if(!Hinv) return;
+  const fpx=f35*Math.hypot(S.iw,S.ih)/43.27;
+  G={ok:true,Hm,Hinv,cx,cy,W,L,...cameraPose(Hm,fpx)};
+}
+function planeAt(pt,hh){ const p0=applyH(G.Hinv,pt.u-G.cx,pt.v-G.cy); return hh?toHeight(p0,G.C,G.Hc,hh):p0; }
+function imgFromPlane(X,Y,hh){ const p=hh?fromHeight([X,Y],G.C,G.Hc,hh):[X,Y]; const q=applyH(G.Hm,p[0],p[1]); return [q[0]+G.cx,q[1]+G.cy]; }
+function detailResult(pts,hh){
+  if(!G.ok||pts.length<3||!(hh>=0)||hh>=G.Hc) return null;
+  const c=fitCircle(pts.map(p=>planeAt(p,hh))); if(!c) return null;
+  const sx=+$('sx').value||1, sy=+$('sy').value||1;
+  return {X:c.x,Y:c.y,r:c.r,Xm:(num('Xs')||0)+sx*c.x,Ym:(num('Ys')||0)+sy*c.y};
+}
+
+// ---------- wykrywanie okręgu z jednego tapnięcia ----------
+function buildGray(ctx2){
+  const d=ctx2.getImageData(0,0,S.iw,S.ih).data, n=S.iw*S.ih, g=new Float32Array(n), t=new Float32Array(n);
+  for(let i=0,j=0;i<n;i++,j+=4) g[i]=0.299*d[j]+0.587*d[j+1]+0.114*d[j+2];
+  const w=S.iw,h=S.ih,R=2;
+  for(let y=0;y<h;y++){ let s=0; for(let x=-R;x<=R;x++) s+=g[y*w+Math.min(w-1,Math.max(0,x))];
+    for(let x=0;x<w;x++){ t[y*w+x]=s/(2*R+1); s+=g[y*w+Math.min(w-1,x+R+1)]-g[y*w+Math.max(0,x-R)]; } }
+  for(let x=0;x<w;x++){ let s=0; for(let y=-R;y<=R;y++) s+=t[Math.min(h-1,Math.max(0,y))*w+x];
+    for(let y=0;y<h;y++){ g[y*w+x]=s/(2*R+1); s+=t[Math.min(h-1,y+R+1)*w+x]-t[Math.max(0,y-R)*w+x]; } }
+  S.gray=g;
+}
+function sampleGray(x,y){
+  const w=S.iw,x0=Math.floor(x),y0=Math.floor(y),fx=x-x0,fy=y-y0,i=y0*w+x0,g=S.gray;
+  return (g[i]*(1-fx)+g[i+1]*fx)*(1-fy)+(g[i+w]*(1-fx)+g[i+w+1]*fx)*fy;
+}
+function autoCircle(t){
+  const N=120, rmin=6, rmax=Math.round(0.3*Math.max(S.iw,S.ih)), thr=8, rays=[];
+  for(let k=0;k<N;k++){
+    const a=2*Math.PI*k/N, dx=Math.cos(a), dy=Math.sin(a), p=[];
+    for(let r=0;r<=rmax;r++){ const x=t.u+r*dx,y=t.v+r*dy; if(x<1||y<1||x>S.iw-2||y>S.ih-2) break; p.push(sampleGray(x,y)); }
+    const d=[], c=[];
+    for(let r=2;r<p.length-2;r++) d[r]=Math.abs(p[r+2]-p[r-2]);
+    for(let r=rmin;r<p.length-3;r++) if(d[r]>thr&&d[r]>=d[r-1]&&d[r]>=d[r+1]) c.push({r,m:d[r]});
+    c.sort((a,b)=>b.m-a.m);
+    rays.push({dx,dy,c:c.slice(0,6)});
+  }
+  const hitR=(cx,cy,R,ray)=>{ const ox=cx-t.u,oy=cy-t.v,b=ray.dx*ox+ray.dy*oy,q=R*R-(ox*ox+oy*oy)+b*b; return q<0?NaN:b+Math.sqrt(q); };
+  const support=(cx,cy,R,tol)=>{ let n=0; const pts=[];
+    for(const ray of rays){ const s=hitR(cx,cy,R,ray); if(!isFinite(s)) continue; let best=null;
+      for(const c of ray.c){ const e=Math.abs(c.r-s); if(e<=tol&&(!best||e<best.e)) best={e,r:c.r}; }
+      if(best){ n++; pts.push([t.u+best.r*ray.dx,t.v+best.r*ray.dy]); } }
+    return {n,pts}; };
+  let best=null, seed=12345;
+  const rnd=()=>{ seed=(seed*1103515245+12345)&0x7fffffff; return seed/0x7fffffff; };
+  for(let it=0;it<2500;it++){
+    const k1=Math.floor(rnd()*N), k2=(k1+Math.floor(N/6+rnd()*N/3))%N, k3=(k2+Math.floor(N/6+rnd()*N/3))%N;
+    const P=[k1,k2,k3].map(k=>{ const ray=rays[k]; if(!ray.c.length) return null; const c=ray.c[Math.floor(rnd()*ray.c.length)]; return [t.u+c.r*ray.dx,t.v+c.r*ray.dy]; });
+    if(P.some(p=>!p)) continue;
+    const [a,b,c]=P, D=2*(a[0]*(b[1]-c[1])+b[0]*(c[1]-a[1])+c[0]*(a[1]-b[1])); if(Math.abs(D)<1e-6) continue;
+    const A2=a[0]*a[0]+a[1]*a[1],B2=b[0]*b[0]+b[1]*b[1],C2=c[0]*c[0]+c[1]*c[1];
+    const cx=(A2*(b[1]-c[1])+B2*(c[1]-a[1])+C2*(a[1]-b[1]))/D, cy=(A2*(c[0]-b[0])+B2*(a[0]-c[0])+C2*(b[0]-a[0]))/D;
+    const R=Math.hypot(a[0]-cx,a[1]-cy);
+    if(R<10||R>rmax||Math.hypot(cx-t.u,cy-t.v)>0.6*R) continue;
+    const s=support(cx,cy,R,2);
+    if(!best||s.n>best.n) best={cx,cy,R,n:s.n};
+  }
+  if(!best) return null;
+  for(let i=0;i<3;i++){
+    const s=support(best.cx,best.cy,best.R,2.5); if(s.pts.length<3) return null;
+    const f=fitCircle(s.pts); if(!f) return null;
+    best={cx:f.x,cy:f.y,R:f.r,n:s.n,pts:s.pts};
+  }
+  if(best.n<0.45*N) return null;
+  return {pts:best.pts.filter((_,i)=>i%3===0).map(p=>({u:p[0],v:p[1]})),c:{u:best.cx,v:best.cy,r:best.R},n:best.n};
+}
+
+// ---------- widok ----------
+const cv=$('cv'), ctx=cv.getContext('2d');
+function resize(){ const r=cv.getBoundingClientRect(), d=window.devicePixelRatio||1; cv.width=Math.round(r.width*d); cv.height=Math.round(r.height*d); fitView(); }
+function fitView(){ if(!S.img){draw();return;} const r=cv.getBoundingClientRect(); const s=Math.min(r.width/S.iw,r.height/S.ih); S.view={s,ox:(r.width-S.iw*s)/2,oy:(r.height-S.ih*s)/2}; draw(); }
+const toScr=(u,v)=>[u*S.view.s+S.view.ox, v*S.view.s+S.view.oy];
+const toImg=(x,y)=>({u:(x-S.view.ox)/S.view.s, v:(y-S.view.oy)/S.view.s});
+function strokeBoth(color,w){ ctx.lineWidth=w+2; ctx.strokeStyle='rgba(0,0,0,.65)'; ctx.stroke(); ctx.lineWidth=w; ctx.strokeStyle=color; ctx.stroke(); }
+function label(x,y,txt,color){ ctx.font='700 13px ui-monospace,monospace'; ctx.lineWidth=3; ctx.strokeStyle='rgba(0,0,0,.85)'; ctx.strokeText(txt,x,y); ctx.fillStyle=color; ctx.fillText(txt,x,y); }
+function handle(u,v,color,txt){
+  const [x,y]=toScr(u,v);
+  ctx.beginPath(); ctx.arc(x,y,9,0,6.283); strokeBoth(color,2);
+  ctx.beginPath(); ctx.moveTo(x-15,y); ctx.lineTo(x-3,y); ctx.moveTo(x+3,y); ctx.lineTo(x+15,y); ctx.moveTo(x,y-15); ctx.lineTo(x,y-3); ctx.moveTo(x,y+3); ctx.lineTo(x,y+15); strokeBoth(color,1);
+  if(txt) label(x+12,y-11,txt,color);
+}
+function circlePath(X,Y,r,hh){ ctx.beginPath(); for(let i=0;i<=72;i++){ const a=i/72*6.2832, q=imgFromPlane(X+r*Math.cos(a),Y+r*Math.sin(a),hh), s=toScr(q[0],q[1]); i?ctx.lineTo(s[0],s[1]):ctx.moveTo(s[0],s[1]); } }
+function drawDetail(pts,hh,color,txt){
+  const r=detailResult(pts,hh); if(!r) return;
+  circlePath(r.X,r.Y,r.r,hh); strokeBoth(color,2.5);
+  const q=imgFromPlane(r.X,r.Y,hh); handle(q[0],q[1],color,txt);
+}
+function draw(){
+  const d=window.devicePixelRatio||1; ctx.setTransform(d,0,0,d,0,0);
+  const r=cv.getBoundingClientRect(); ctx.clearRect(0,0,r.width,r.height);
+  if(!S.img) return;
+  ctx.imageSmoothingEnabled=S.view.s<3;
+  ctx.drawImage(S.img,S.view.ox,S.view.oy,S.iw*S.view.s,S.ih*S.view.s);
+  const CY='#00e5ff', YE='#ffd400', MA='#ff5cf4';
+  if(S.corners.length>1){ ctx.beginPath(); S.corners.forEach((c,i)=>{const p=toScr(c.u,c.v); i?ctx.lineTo(p[0],p[1]):ctx.moveTo(p[0],p[1]);}); if(S.corners.length===4) ctx.closePath(); strokeBoth(CY,1.5); }
+  if(S.state==='corners') S.corners.forEach((c,i)=>handle(c.u,c.v,CY,String(i+1)));
+  S.details.forEach((dt,i)=>drawDetail(dt.pts,dt.h,MA,'D'+(i+1)));
+  const curPts=S.manual?S.cur:(S.cand?S.cand.pts:[]);
+  if(curPts.length>=3) drawDetail(curPts,num('h'),YE,'D'+(S.details.length+1));
+  for(const p of curPts){ const [x,y]=toScr(p.u,p.v); ctx.beginPath(); ctx.arc(x,y,S.manual?5:2.5,0,6.283); strokeBoth(YE,2); }
+  if(S.pointer){
+    const size=Math.min(170,r.width*0.42), z=Math.max(3*S.view.s,2.5), src=size/z, m=8;
+    const left=S.pointer.x>r.width/2, lx=left?m:r.width-size-m, ly=m, p=toImg(S.pointer.x,S.pointer.y);
+    ctx.save(); ctx.beginPath(); ctx.rect(lx,ly,size,size); ctx.clip(); ctx.fillStyle='#000'; ctx.fillRect(lx,ly,size,size);
+    ctx.imageSmoothingEnabled=false; ctx.drawImage(S.img,p.u-src/2,p.v-src/2,src,src,lx,ly,size,size); ctx.restore();
+    ctx.beginPath(); ctx.rect(lx,ly,size,size); strokeBoth('#fff',1);
+    ctx.beginPath(); ctx.moveTo(lx+size/2,ly+size/2-16); ctx.lineTo(lx+size/2,ly+size/2+16); ctx.moveTo(lx+size/2-16,ly+size/2); ctx.lineTo(lx+size/2+16,ly+size/2); strokeBoth(YE,1);
+  }
+}
+
+// ---------- panel ----------
+function show(id,on){ $(id).style.display=on?'':'none'; }
+function recentHeights(){ try{return JSON.parse(store.get('hist','[]'));}catch(e){return [];} }
+function refresh(){
+  compute();
+  const st=S.state;
+  show('empty',!S.img); show('pPhoto',st==='photo'); show('pCorners',st==='corners'); show('pDetails',st==='details'); show('pEnd',st==='details');
+  // status
+  let s='';
+  if(st==='photo') s='1. Zdjęcie stołu';
+  else if(st==='corners') s=S.corners.length<4?('2. Tapnij narożnik stołu: '+CORNER_NAMES[S.corners.length]+' ('+(S.corners.length+1)+'/4)'):(S.restored?'2. Narożniki z poprzedniego zdjęcia. Sprawdź, w razie potrzeby przeciągnij.':'2. Sprawdź narożniki, w razie potrzeby przeciągnij.');
+  else if(S.manual) s=S.cur.length<3?('3. Ręcznie: tapnij punkt na górnej krawędzi detalu ('+S.cur.length+' z min. 3)'):'3. Okrąg dopasowany. Dodaj punkty albo zatwierdź.';
+  else if(S.cand) s='3. Czy żółty okrąg leży na górnej krawędzi detalu?';
+  else s='3. Wpisz wysokość i tapnij w środek detalu D'+(S.details.length+1);
+  $('status').textContent=s;
+  // ostrzeżenia
+  const w=[];
+  if(S.notFound) w.push('Nie znaleziono okręgu. Tapnij bliżej środka albo użyj trybu „Ręcznie”.');
+  if(G.ok&&G.mirrored) w.push('Narożniki w złej kolejności. Kolejność: lewy dolny, prawy dolny, prawy górny, lewy górny.');
+  if(G.ok&&G.tilt>25) w.push('Zdjęcie mocno skośne. Zrób zdjęcie bardziej z góry.');
+  if(S.corners.length===4){ const wd=Math.hypot(S.corners[1].u-S.corners[0].u,S.corners[1].v-S.corners[0].v), ht=Math.hypot(S.corners[3].u-S.corners[0].u,S.corners[3].v-S.corners[0].v);
+    if((num('W')>num('L'))!==(wd>ht)) w.push('Proporcje stołu nie pasują do ustawień. Zrób zdjęcie poziomo, oś X stołu wzdłuż dłuższego boku zdjęcia.'); }
+  if(st!=='photo'&&!(num('f35')>0)) w.push('Brak ogniskowej. Uzupełnij w ustawieniach.');
+  $('warns').innerHTML=w.map(t=>'<p class="warn">'+t+'</p>').join('');
+  $('cUndo').disabled=!S.corners.length; $('cNext').disabled=S.corners.length<4||!G.ok;
+  const curPts=S.manual?S.cur:(S.cand?S.cand.pts:[]);
+  show('candRow',curPts.length>0); $('dOk').disabled=!detailResult(curPts,num('h'));
+  $('manual').textContent=S.manual?'Automat':'Ręcznie';
+  // wysokości
+  const chips=$('chips'); chips.innerHTML='';
+  for(const v of recentHeights()){ const b=document.createElement('button'); b.className='chip'; b.textContent=v; b.addEventListener('click',()=>{ $('h').value=v; store.set('h',v); refresh(); }); chips.appendChild(b); }
+  // wyniki
+  const res=$('results'); res.innerHTML='';
+  S.details.forEach((dt,i)=>{ const r=detailResult(dt.pts,dt.h), c=document.createElement('div'); c.className='card';
+    c.innerHTML='<span class="n">D'+(i+1)+'</span><span class="v"><small>X</small>'+(r?fmt(r.Xm):'–')+'</span><span class="v"><small>Y</small>'+(r?fmt(r.Ym):'–')+'</span><button aria-label="Usuń D'+(i+1)+'">✕</button><span class="meta">Ø '+(r?fmt(2*r.r,0):'–')+' · h '+dt.h+' mm</span>';
+    c.querySelector('button').addEventListener('click',()=>{ S.details.splice(i,1); refresh(); }); res.appendChild(c); });
+  $('copy').disabled=!S.details.length;
+  // ustawienia
+  const oX=num('Xs')-num('Xp'), oY=num('Ys')-num('Yp');
+  $('offinfo').textContent=(isFinite(oX)&&isFinite(oY))?('Stół względem palety: ΔX '+fmt(oX)+', ΔY '+fmt(oY)+' mm. Wynik liczony jest od środka stołu; paleta służy do kontroli.'):'';
+  $('finfo').textContent=S.exifF?('Z ostatniego zdjęcia (EXIF): '+S.exifF+' mm.'):'Odczytywana ze zdjęcia, jeśli telefon ją zapisuje. Główny aparat telefonu przy zoomie 1× ma zwykle 23–27 mm.';
+  const sc=savedCorners(); $('cinfo').textContent=sc?('Zapisane dla zdjęć '+sc.iw+'×'+sc.ih+' px. Przy stałym uchwycie telefonu narożników nie trzeba wskazywać ponownie.'):'Brak zapisanych narożników.';
+  draw();
+}
+
+// ---------- akcje ----------
+function savedCorners(){ try{ return JSON.parse(store.get('corners','null')); }catch(e){ return null; } }
+$('cUndo').addEventListener('click',()=>{ S.corners.pop(); S.restored=false; refresh(); });
+$('cReset').addEventListener('click',()=>{ S.corners=[]; S.restored=false; refresh(); });
+$('cNext').addEventListener('click',()=>{ store.set('corners',JSON.stringify({iw:S.iw,ih:S.ih,c:S.corners.map(c=>[c.u/S.iw,c.v/S.ih])})); S.state='details'; refresh(); });
+$('editCorners').addEventListener('click',()=>{ S.state='corners'; S.cand=null; S.cur=[]; refresh(); });
+$('newPhoto').addEventListener('click',()=>{ S.state='photo'; refresh(); });
+$('forget').addEventListener('click',()=>{ store.set('corners','null'); refresh(); });
+$('manual').addEventListener('click',()=>{ S.manual=!S.manual; S.cur=[]; S.cand=null; S.notFound=false; refresh(); });
+$('dCancel').addEventListener('click',()=>{ S.cand=null; S.cur=[]; refresh(); });
+$('dOk').addEventListener('click',()=>{
+  const hh=num('h'), pts=S.manual?S.cur:(S.cand?S.cand.pts:[]); if(!detailResult(pts,hh)) return;
+  S.details.push({pts,h:hh}); S.cand=null; S.cur=[];
+  const hist=[String(hh)].concat(recentHeights().filter(v=>v!==String(hh))).slice(0,6); store.set('hist',JSON.stringify(hist));
+  refresh();
+});
+$('copy').addEventListener('click',()=>{
+  const txt=S.details.map((d,i)=>{ const r=detailResult(d.pts,d.h); return r?('D'+(i+1)+'\tX '+r.Xm.toFixed(1)+'\tY '+r.Ym.toFixed(1)):''; }).join('\n');
+  const b=$('copy'); try{ navigator.clipboard.writeText(txt).then(()=>{b.textContent='Skopiowano';},()=>{b.textContent='Nie udało się';}); }catch(e){ b.textContent='Nie udało się'; }
+  setTimeout(()=>{ b.textContent='Kopiuj'; },2000);
+});
+$('openSet').addEventListener('click',()=>{ $('settings').classList.add('open'); refresh(); });
+$('closeSet').addEventListener('click',()=>{ $('settings').classList.remove('open'); refresh(); });
+
+function tapAt(q){
+  if(S.state==='corners'){ if(S.corners.length<4){ S.corners.push(q); S.restored=false; } }
+  else if(S.state==='details'){
+    S.notFound=false;
+    if(S.manual) S.cur.push(q);
+    else { const c=autoCircle(q); S.cand=c; S.notFound=!c; }
+  }
+  refresh();
+}
+
+// ---------- dotyk ----------
+const ptrs=new Map(); let drag=null, pinch=null;
+function hit(x,y){ if(S.state!=='corners') return null; for(const p of S.corners){ const s=toScr(p.u,p.v); if(Math.hypot(s[0]-x,s[1]-y)<26) return p; } return null; }
+const local=e=>{ const r=cv.getBoundingClientRect(); return {x:e.clientX-r.left,y:e.clientY-r.top}; };
+cv.addEventListener('pointerdown',e=>{
+  if(!S.img) return; cv.setPointerCapture(e.pointerId); const p=local(e); ptrs.set(e.pointerId,p);
+  if(ptrs.size===2){ const [a,b]=[...ptrs.values()]; pinch={d:Math.hypot(a.x-b.x,a.y-b.y)}; drag=null; S.pointer=null; draw(); return; }
+  const t=hit(p.x,p.y); drag={start:p,last:p,moved:false,target:t,grab:t?{dx:toScr(t.u,t.v)[0]-p.x,dy:toScr(t.u,t.v)[1]-p.y}:null};
+  if(t){ S.pointer={x:p.x+drag.grab.dx,y:p.y+drag.grab.dy}; draw(); }
+});
+cv.addEventListener('pointermove',e=>{
+  const p=local(e); if(ptrs.has(e.pointerId)) ptrs.set(e.pointerId,p);
+  if(pinch&&ptrs.size===2){ const [a,b]=[...ptrs.values()], d=Math.hypot(a.x-b.x,a.y-b.y); zoomAt((a.x+b.x)/2,(a.y+b.y)/2,d/pinch.d); pinch.d=d; return; }
+  if(!drag) return;
+  if(Math.hypot(p.x-drag.start.x,p.y-drag.start.y)>6) drag.moved=true;
+  if(drag.target){ const sx=p.x+drag.grab.dx, sy=p.y+drag.grab.dy, q=toImg(sx,sy); drag.target.u=q.u; drag.target.v=q.v; S.restored=false; S.pointer={x:sx,y:sy}; refresh(); }
+  else if(drag.moved){ S.view.ox+=p.x-drag.last.x; S.view.oy+=p.y-drag.last.y; draw(); }
+  drag.last=p;
+});
+function endPtr(e){
+  ptrs.delete(e.pointerId);
+  if(pinch){ if(ptrs.size<2) pinch=null; drag=null; return; }
+  if(drag&&!drag.moved&&!drag.target&&e.type==='pointerup'){ const q=toImg(drag.start.x,drag.start.y); if(q.u>=0&&q.v>=0&&q.u<=S.iw&&q.v<=S.ih) tapAt(q); }
+  drag=null; S.pointer=null; draw();
+}
+cv.addEventListener('pointerup',endPtr); cv.addEventListener('pointercancel',endPtr);
+function zoomAt(x,y,k){ const s=Math.min(30,Math.max(0.05,S.view.s*k)); k=s/S.view.s; S.view.ox=x-(x-S.view.ox)*k; S.view.oy=y-(y-S.view.oy)*k; S.view.s=s; draw(); }
+cv.addEventListener('wheel',e=>{ e.preventDefault(); const p=local(e); zoomAt(p.x,p.y,Math.exp(-e.deltaY*0.0015)); },{passive:false});
+cv.addEventListener('dblclick',e=>{ e.preventDefault(); fitView(); });
+
+// ---------- zdjęcie ----------
+function exifF35(buf){
+  try{ const v=new DataView(buf); if(v.getUint16(0)!==0xFFD8) return null; let o=2;
+    while(o+4<v.byteLength){ const m=v.getUint16(o), len=v.getUint16(o+2);
+      if(m===0xFFE1&&v.getUint32(o+4)===0x45786966){ const t=o+10, le=v.getUint16(t)===0x4949, g16=p=>v.getUint16(p,le), g32=p=>v.getUint32(p,le);
+        const find=(p,tag)=>{ const n=g16(p); for(let i=0;i<n;i++){ const e=p+2+i*12; if(g16(e)===tag) return e+8; } return null; };
+        const ex=find(t+g32(t+4),0x8769); if(ex===null) return null; const fo=find(t+g32(ex),0xA405); if(fo===null) return null;
+        const val=g16(fo); return val>0?val:null; }
+      if((m&0xFF00)!==0xFF00) break; o+=2+len; } }catch(e){}
+  return null;
+}
+function loadFile(f){
+  if(!f) return;
+  S.exifF=null;
+  f.slice(0,262144).arrayBuffer().then(b=>{ const fv=exifF35(b); if(fv){ S.exifF=fv; $('f35').value=fv; store.set('f35',String(fv)); } refresh(); });
+  const img=new Image();
+  img.onload=()=>{
+    const k=Math.min(1,MAXDIM/Math.max(img.naturalWidth,img.naturalHeight));
+    const c=document.createElement('canvas'); c.width=Math.round(img.naturalWidth*k); c.height=Math.round(img.naturalHeight*k);
+    const c2=c.getContext('2d',{willReadFrequently:true}); c2.drawImage(img,0,0,c.width,c.height);
+    S.img=c; S.iw=c.width; S.ih=c.height; buildGray(c2); URL.revokeObjectURL(img.src);
+    S.details=[]; S.cand=null; S.cur=[]; S.manual=false; S.notFound=false; S.corners=[]; S.restored=false;
+    const sc=savedCorners();
+    if(sc&&Math.abs(sc.iw/sc.ih-S.iw/S.ih)<0.01){ S.corners=sc.c.map(p=>({u:p[0]*S.iw,v:p[1]*S.ih})); S.restored=true; }
+    S.state='corners'; fitView(); refresh();
+  };
+  img.onerror=()=>{ $('status').textContent='Nie udało się wczytać zdjęcia.'; };
+  img.src=URL.createObjectURL(f);
+}
+$('cam').addEventListener('change',e=>{ loadFile(e.target.files[0]); e.target.value=''; });
+$('gal').addEventListener('change',e=>{ loadFile(e.target.files[0]); e.target.value=''; });
+
+new ResizeObserver(resize).observe($('stage'));
+if('serviceWorker' in navigator && location.protocol!=='file:'){ navigator.serviceWorker.register('sw.js').catch(()=>{}); }
+refresh();
+</script>
+</body>
+</html>
